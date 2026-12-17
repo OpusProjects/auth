@@ -152,16 +152,19 @@ fn tls_config(ca_file: &str) -> Result<Arc<rustls::ClientConfig>, String> {
         return Err(format!("ldap.ca_file '{ca_file}' holds no certificate"));
     }
 
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    // ring implements every protocol version rustls considers safe, so this
-    // cannot fail with this provider; a failure would be a build of rustls
-    // without TLS 1.2 and 1.3, which is a programming error, not a login's.
-    .with_safe_default_protocol_versions()
-    .expect("the ring provider supports rustls' default protocol versions")
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    // rustls marks the ring provider deprecated because it has no post-quantum
+    // key exchange. It stays on purpose: ldap3 is built on ring too, and the
+    // alternative (aws-lc-rs) would add a C library to the build.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        // ring implements every protocol version rustls considers safe, so this
+        // cannot fail with this provider; a failure would be a build of rustls
+        // without TLS 1.2 and 1.3, which is a programming error, not a login's.
+        .with_safe_default_protocol_versions()
+        .expect("the ring provider supports rustls' default protocol versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     Ok(Arc::new(config))
 }
 
